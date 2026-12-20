@@ -17,7 +17,7 @@ main{min-width:0}.top{height:70px;background:#fff;border-bottom:1px solid var(--
 <aside class="side"><div class="brand">PORTFOLIO SERVIER<small>LDM · PHARMA OPERATIONS</small></div>
 <nav id="nav"><button class="nav active" data-page="dashboard">▦ &nbsp; Tableau de bord</button><button class="nav" data-page="lots">▤ &nbsp; Lots & fabrication</button><button class="nav" data-page="tasks">☑ &nbsp; Tâches & actions</button><button class="nav" data-page="deviations">⚑ &nbsp; Déviations / DN</button><button class="nav" data-page="quarantine">▣ &nbsp; Quarantaine</button><button class="nav" data-page="packaging">▤ &nbsp; Conditionnement</button><button class="nav" data-page="openDns">⚑ &nbsp; DN non traitées</button><button class="nav" data-page="micro">◉ &nbsp; Microbiologie</button><button class="nav" data-page="documents">▧ &nbsp; Documents</button></nav>
 <div class="side-foot">Prototype de suivi · Version 1.0</div></aside>
-<main><header class="top"><strong id="pageTitle">Tableau de bord</strong><span class="pill">ESPACE DE DÉMONSTRATION</span></header><div class="content">
+<main><header class="top"><strong id="pageTitle">Tableau de bord</strong><div class="actions"><input id="excelImport" type="file" accept=".xlsx,.xls" class="hidden" onchange="importExcel(event)"><button class="btn secondary" onclick="document.getElementById('excelImport').click()">Importer Excel</button><span class="pill">ESPACE DE DÉMONSTRATION</span></div></header><div class="content">
 <section id="dashboard" class="page"><div class="heading"><div><h1>Vue d'ensemble</h1><div class="muted">Suivi opérationnel des activités SERVIER</div></div><button class="btn" onclick="showPage('lots')">+ Ajouter un lot</button></div>
 <div class="cards"><div class="card"><div class="metric-label">Lots suivis</div><div class="metric" id="mLots">0</div></div><div class="card"><div class="metric-label">Lots en cours</div><div class="metric" id="mProgress">0</div></div><div class="card"><div class="metric-label">DN ouvertes</div><div class="metric" id="mDN">0</div></div><div class="card"><div class="metric-label">Actions en retard</div><div class="metric" id="mLate">0</div></div></div>
 <div class="grid2"><div class="panel"><h3>Lots par statut</h3><div id="statusBars"></div></div><div class="panel"><h3>Points d'attention</h3><div id="alerts"></div></div></div>
@@ -57,5 +57,25 @@ const defs={quar:{title:"Ajouter un lot en quarantaine",fields:[["sap","Code SAP
 function openModal(t){currentType=t;let d=defs[t];document.getElementById("modalTitle").textContent=d.title;document.getElementById("modalFields").innerHTML=d.fields.map(([k,l,type])=>'<div class="field"><label>'+l+'</label><input id="f_'+k+'" '+(type==="date"?'type="date"':'')+' placeholder="'+l+'"></div>').join("");document.getElementById("modal").classList.remove("hidden")}
 function closeModal(){document.getElementById("modal").classList.add("hidden")}
 function saveModal(){let d=defs[currentType],o={};d.fields.forEach(([k])=>o[k]=document.getElementById("f_"+k).value.trim());if(d.fields.some(([k])=>!o[k])){alert("Merci de renseigner tous les champs.");return}let target={quar:"quarantine",pack:"packaging",openDn:"openDns",lot:"lots",task:"tasks",dn:"dns",micro:"micro",doc:"docs"}[currentType];data[target].push(o);save();closeModal();render()}
+
+function cell(v){if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==="number"&&v>20000&&v<80000){let d=new Date(Math.round((v-25569)*86400*1000));return d.toISOString().slice(0,10)}return String(v??"").trim()}
+function importExcel(ev){
+ const file=ev.target.files[0];if(!file)return;
+ if(typeof XLSX==="undefined"){alert("La bibliothèque de lecture Excel n'est pas disponible. Vérifiez votre connexion Internet.");return}
+ const reader=new FileReader();
+ reader.onload=e=>{try{
+  const book=XLSX.read(e.target.result,{type:"array",cellDates:true});
+  const rows=name=>{const s=book.Sheets[name];return s?XLSX.utils.sheet_to_json(s,{defval:""}):[]};
+  const q=rows("Quarantaine").map(r=>({sap:cell(r["Code SAP"]),product:cell(r["Description article"]),lot:cell(r["N°LOT"]),cq:cell(r["Estimation CQ\\n(Dossier Analytique)"]||r["Estimation CQ (Dossier Analytique)"]),dn:cell(r["DN"]),description:cell(r["Description "]||r["Description"]),dnStatus:cell(r["Statut DN"]),observation:cell(r["Observation"]),if:cell(r["IF"]),ic:cell(r["IC"])})).filter(x=>x.product||x.lot);
+  const p=rows("Conditionnement").map(r=>({sap:cell(r["Code SAP"]),product:cell(r["Description article"]),lot:cell(r["N°LOT"]),cq:cell(r["Estimation CQ\\n(Dossier Analytique)"]||r["Estimation CQ (Dossier Analytique)"]),dn:cell(r["DN"]),description:cell(r["Description "]||r["Description"]),dnStatus:cell(r["Statut DN"]),if:cell(r["IF"]),ic:cell(r["IC"]),observation:cell(r["Observation"])})).filter(x=>x.product||x.lot);
+  const o=rows("Déviation non traitée - à suiv").map(r=>({product:cell(r["Produit"]),lot:cell(r["N° de lot"]),dn:cell(r["DN"]),description:cell(r["Description"]),observation:cell(r["Observation"])})).filter(x=>x.product||x.lot||x.dn);
+  if(!q.length&&!p.length&&!o.length){alert("Aucune ligne exploitable trouvée. Vérifiez les noms des feuilles Excel.");return}
+  if(!confirm("Importer "+q.length+" lignes de quarantaine, "+p.length+" de conditionnement et "+o.length+" DN non traitées ? Les tableaux correspondants seront remplacés dans ce navigateur."))return;
+  data.quarantine=q;data.packaging=p;data.openDns=o;save();render();
+  alert("Import terminé. Les données sont enregistrées uniquement dans ce navigateur.");
+ }catch(err){alert("Erreur pendant la lecture du fichier : "+err.message)}};
+ reader.readAsArrayBuffer(file);ev.target.value="";
+}
+
 render();
 </script></body></html>
